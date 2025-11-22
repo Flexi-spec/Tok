@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Flexi Tok Neon</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #0a0013;
+      color: #eee;
+    }
+
+    #topBar {
+      padding: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(20, 0, 40, 0.9);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 25px rgba(180, 0, 255, 0.7);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    #topBar div {
+      font-size: 22px;
+      color: #d277ff;
+      font-weight: bold;
+      text-shadow: 0 0 10px #d277ff;
+    }
+
+    #uploadBox {
+      padding: 15px;
+      background: rgba(25, 0, 50, 0.8);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 20px rgba(170, 0, 255, 0.5);
+      margin-bottom: 10px;
+    }
+
+    input {
+      width: 90 percent;
+      padding: 10px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 10px;
+      outline: none;
+      background: #1d0033;
+      color: #d277ff;
+      box-shadow: 0 0 10px rgba(150, 0, 255, 0.4);
+    }
+
+    button {
+      margin-top: 10px;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 10px;
+      background: #7f1aff;
+      color: white;
+      font-weight: bold;
+      box-shadow: 0 0 15px #a84cff;
+      cursor: pointer;
+    }
+
+    #feed {
+      height: 100vh;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+    }
+
+    .post {
+      scroll-snap-align: start;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: black;
+      border-radius: 15px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(170, 0, 255, 0.5);
+      margin-bottom: 20px;
+    }
+
+    .post img,
+    .post video {
+      width: 100 percent;
+      height: 100 percent;
+      object-fit: cover;
+    }
+
+    .infoBox {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(30, 0, 60, 0.5);
+      padding: 10px 15px;
+      border-radius: 10px;
+      color: #d277ff;
+      font-size: 18px;
+      box-shadow: 0 0 15px rgba(170, 0, 255, 0.5);
+    }
+
+    .actions {
+      position: absolute;
+      right: 20px;
+      bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      align-items: center;
+    }
+
+    .actionBtn {
+      width: 55px;
+      height: 55px;
+      border-radius: 50 percent;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #7f1aff;
+      color: white;
+      font-size: 20px;
+      box-shadow: 0 0 20px #b34dff;
+      border: none;
+      cursor: pointer;
+    }
+
+    #commentsPanel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 40 percent;
+      background: #1a002f;
+      border-top: 2px solid #d277ff;
+      display: none;
+      flex-direction: column;
+      box-shadow: 0 0 20px #9d38ff;
+    }
+
+    #commentsList {
+      flex: 1;
+      overflow-y: scroll;
+      padding: 10px;
+      color: #d277ff;
+    }
+  </style>
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+</head>
+
+<body>
+
+<div id="topBar">
+  <div>Flexi Tok</div>
+</div>
+
+<div id="uploadBox">
+  <input id="user" placeholder="Your name">
+  <input type="file" id="mediaFile" accept="image/*,video/*">
+  <button onclick="uploadPost()">Upload</button>
+</div>
+
+<div id="feed"></div>
+
+<div id="commentsPanel">
+  <div id="commentsList"></div>
+  <input id="commentText" placeholder="Add a comment">
+  <button onclick="sendComment()">Send</button>
+</div>
+
+<script>
+function initFirebase(){
+  var config = {
+    apiKey: "AIzaSyClY8YnuQ-vogEXyOxCHQczTOna8BrqQ9M",
+    authDomain: "defend-the-castle-51127.firebaseapp.com",
+    databaseURL: "https://defend-the-castle-51127.firebaseio.com",
+    projectId: "defend-the-castle-51127",
+    storageBucket: "defend-the-castle-51127.appspot.com",
+    messagingSenderId: "958922779229"
+  };
+  firebase.initializeApp(config);
+}
+initFirebase();
+
+var db = firebase.database();
+var storage = firebase.storage();
+var currentPost = null;
+
+function uploadPost(){
+  var user = document.getElementById("user").value.trim();
+  var file = document.getElementById("mediaFile").files[0];
+
+  if(!user || !file){
+    alert("Name and media required");
+    return;
+  }
+
+  var ref = storage.ref("posts/" + Date.now() + "_" + file.name);
+  var task = ref.put(file);
+
+  task.on("state_changed", function(){}, function(err){
+    alert("Upload error");
+  }, function(){
+    task.snapshot.ref.getDownloadURL().then(function(url){
+      var type = file.type.startsWith("video") ? "video" : "image";
+      db.ref("posts").push({
+        name:user,
+        url:url,
+        type:type,
+        likes:0,
+        time:Date.now()
+      });
+    });
+  });
+}
+
+function loadFeed(){
+  db.ref("posts").on("child_added", snap => {
+    var post = snap.val();
+    var id = snap.key;
+
+    var div = document.createElement("div");
+    div.className = "post";
+
+    var media;
+    if(post.type === "image"){
+      media = "<img src='" + post.url + "'>";
+    } else {
+      media = "<video src='" + post.url + "' autoplay muted loop></video>";
+    }
+
+    div.innerHTML =
+      media +
+      "<div class='infoBox'>" + post.name + "</div>" +
+      "<div class='actions'>" +
+      "<button class='actionBtn' onclick='likePost(" + '"' + id + '"' + ")'>❤</button>" +
+      "<button class='actionBtn' onclick='openComments(" + '"' + id + '"' + ")'>💬</button>" +
+      "</div>";
+
+    document.getElementById("feed").prepend(div);
+  });
+}
+loadFeed();
+
+function likePost(id){
+  var ref = db.ref("posts/" + id + "/likes");
+  ref.transaction(v => (v || 0) + 1);
+}
+
+function openComments(id){
+  currentPost = id;
+  document.getElementById("commentsPanel").style.display = "flex";
+  document.getElementById("commentsList").innerHTML = "";
+
+  db.ref("comments/" + id).on("child_added", snap => {
+    var c = snap.val();
+    var p = document.createElement("p");
+    p.textContent = c.name + ": " + c.text;
+    document.getElementById("commentsList").appendChild(p);
+  });
+}
+
+function sendComment(){
+  var txt = document.getElementById("commentText").value.trim();
+  var user = document.getElementById("user").value.trim();
+  if(!txt || !user) return;
+
+  db.ref("comments/" + currentPost).push({
+    name:user,
+    text:txt,
+    time:Date.now()
+  });
+
+  document.getElementById("commentText").value = "";
+}
+</script>
+
+</body>
+</html>
